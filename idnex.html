@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>社交讀心術挑戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Noto+Sans+TC', sans-serif;
+            background-color: #000;
+            overflow: hidden;
+            margin: 0;
+            height: 100vh;
+            color: #fff;
+        }
+
+        /* 背景與遮罩 */
+        .bg-custom {
+            position: fixed;
+            inset: 0;
+            background-image: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.8)), 
+                              url('https://cw-image-resizer.cwg.tw/resize/uri/https%3A%2F%2Fcdn-www.cw.com.tw%2Farticle%2F202509%2Farticle-68b56620230946.75785763.jpg/?w=630&format=webp');
+            background-size: cover;
+            background-position: center;
+            z-index: -1;
+        }
+
+        /* 呼吸與動態效果 */
+        @keyframes panel-float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        @keyframes border-glow {
+            0%, 100% { border-color: rgba(168, 85, 247, 0.4); box-shadow: 0 0 15px rgba(168, 85, 247, 0.2); }
+            50% { border-color: rgba(236, 72, 153, 0.6); box-shadow: 0 0 25px rgba(236, 72, 153, 0.4); }
+        }
+        .animate-float { animation: panel-float 6s ease-in-out infinite; }
+        .animate-border { animation: border-glow 4s ease-in-out infinite; }
+
+        .glass-panel {
+            background: rgba(5, 5, 10, 0.8); 
+            backdrop-filter: blur(30px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .text-shadow-strong {
+            text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        /* 自定義滾動條 */
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 10px; }
+
+        #fireworks {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .toast {
+            animation: slide-up 0.3s ease-out forwards;
+        }
+        @keyframes slide-up {
+            from { transform: translate(-50%, 20px); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+    <div class="bg-custom"></div>
+    <canvas id="fireworks"></canvas>
+
+    <!-- 複製成功提示 -->
+    <div id="copy-toast" class="hidden fixed top-10 left-1/2 -translate-x-1/2 z-[100] toast">
+        <div class="bg-white text-black px-6 py-3 rounded-full font-black text-sm shadow-2xl flex items-center gap-2">
+            <i data-lucide="check" class="text-green-600 w-4 h-4"></i> 文案已複製到剪貼簿
+        </div>
+    </div>
+
+    <!-- 主容器 -->
+    <div id="game-container" class="max-w-md w-full glass-panel rounded-[2.5rem] flex flex-col h-[85vh] md:max-h-[700px] overflow-hidden animate-float animate-border relative">
+        
+        <!-- Header -->
+        <div class="bg-black/60 p-4 px-6 flex justify-between items-center border-b border-white/20 shrink-0 z-20">
+            <div class="flex items-center gap-3">
+                <div id="avatar-btn" class="w-11 h-11 bg-gradient-to-br from-gray-800 to-black rounded-full flex items-center justify-center border border-white/30 shadow-xl cursor-pointer hover:scale-105 transition-transform overflow-hidden relative">
+                    <span id="current-avatar" class="text-2xl">👤</span>
+                    <div class="absolute -bottom-1 -right-1 bg-purple-600 rounded-full p-1 border border-white/40 shadow-lg">
+                        <i data-lucide="settings-2" class="text-white w-2 h-2"></i>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="font-bold text-sm text-white tracking-tight leading-none mb-1 text-shadow-strong">某位客人</h1>
+                    <span class="text-[10px] text-green-400 font-black uppercase flex items-center gap-1 leading-none text-shadow-strong">
+                        <span class="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span> 解讀中
+                    </span>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <button id="mute-btn" class="text-white/60 hover:text-white transition-all transform hover:scale-110">
+                    <i data-lucide="volume-2" class="w-5 h-5"></i>
+                </button>
+                <i data-lucide="sparkles" class="text-purple-400/50 w-5 h-5"></i>
+            </div>
+        </div>
+
+        <!-- 頭像選擇彈窗 (隱藏) -->
+        <div id="avatar-picker" class="hidden absolute top-16 left-6 z-50 bg-gray-900/95 backdrop-blur-xl border border-white/20 p-4 rounded-3xl shadow-2xl w-56">
+            <div class="grid grid-cols-5 gap-3 mb-4" id="emoji-list">
+                <!-- Emoji 會在這裡動態插入 -->
+            </div>
+            <input type="file" id="file-input" class="hidden" accept="image/*">
+            <button id="upload-btn" class="w-full flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold py-3 rounded-2xl transition-all border border-purple-400/30">
+                <i data-lucide="image-plus" class="w-4 h-4"></i> 上傳對象照片
+            </button>
+        </div>
+
+        <!-- 內容顯示區 -->
+        <div id="content-area" class="flex-1 overflow-y-auto p-5 custom-scroll flex flex-col">
+            <!-- 動態插入 Start, Play, Result -->
+        </div>
+
+        <!-- Footer -->
+        <div class="px-8 py-4 bg-black/60 border-t border-white/10 shrink-0 flex items-center gap-4">
+            <div id="footer-text" class="flex-1 bg-gray-900/60 backdrop-blur-sm rounded-full px-5 py-2 border border-white/10 text-white font-black text-[10px] uppercase tracking-widest text-center text-shadow-strong">
+                IG @ypps_ / ID zxcvb02
+            </div>
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-xl opacity-90">
+                <i data-lucide="send" class="w-4 h-4"></i>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const avatars = ["👤", "😎", "🧐", "🤡", "😈", "🦁", "🦊", "👑", "💎", "👔"];
+        const questions = [
+            { lie: "今天沒帶提款卡 下次補給你小費", options: ["最近手頭比較緊", "社交上的客套 代表他很看重這段關係", "他在暗示很有錢"], correct: 1, analysis: "這句話其實是想給彼此留個面子 也含蓄地希望你今晚能再多照顧他一點" },
+            { lie: "我只是想單純聊聊天 不幹嘛", options: ["真的很孤單需要聽眾", "禮貌的開場 讓你比較沒壓力", "在測試你的底線"], correct: 1, analysis: "這代表他很懂社交距離 用溫和的方式讓氣氛輕鬆下來 算是很體貼的說法" },
+            { lie: "你是我唯一心動的小姐", options: ["你真的很有魅力", "營造浪漫氛圍 讓互動更開心", "他今天心情超好"], correct: 1, analysis: "讚美是社交中最高級的禮貌 雖然不一定是字面上的唯一 但代表他現在真的很享受你的陪伴" },
+            { lie: "我跟我老婆早就沒感情了", options: ["尋求情感上的共鳴", "生活壓力大 找個出口聊聊", "諮詢婚姻法律"], correct: 0, analysis: "這反映了他情感上的缺口 願意向你展現脆弱的一面 代表他對你有一定的信任與依賴" },
+            { lie: "我很常少來這種地方", options: ["真的不習慣社交", "想在妳面前維持一個良好的形象", "掩飾自己是熟客"], correct: 1, analysis: "每個人都希望在喜歡的人面前是特別的 這句話代表他希望你能把他跟一般玩咖區分開來" },
+            { lie: "我改天框 預約 你出門", options: ["已經在規劃行程", "給出一個願景 肯定你的表現", "他在確認你的排班"], correct: 1, analysis: "這是一種未來的承諾 代表他對你現在的服務給予了極高的肯定 是一種正向的鼓勵" },
+            { lie: "我跟這間店的股東很熟", options: ["真的很有門路", "透過人脈來換取歸屬感與重視", "幫股東招募員工"], correct: 1, analysis: "在社交場中 展現人脈是實力的一種 他其實是希望能被你看重 獲得像朋友一樣的尊重" },
+            { lie: "我沒有喝多 我沒醉", options: ["自認還能掌控局面", "逞強以免失態 努力維持儀態", "他在測試酒精濃度"], correct: 1, analysis: "這是男人在社交中維持控制感的體現 雖然大家都看得出來 但這也是他努力保持面子的證明" },
+            { lie: "我這幾天都在忙開會 出差", options: ["事業真的超忙", "用工作當成得體的社交邊界", "手機剛好沒訊號"], correct: 1, analysis: "工作是男人最體面的護身符 他可能只是需要空間 卻又不希望讓你覺得是被冷落" },
+            { lie: "我認識這裡股東 大家都是朋友", options: ["真的有私交", "希望能找到在家一樣的安全感", "在展示地位"], correct: 1, analysis: "這並不是威脅 更多是希望在你的環境中顯得與眾不同 尋求一種被團體接納的歸屬感" }
+        ];
+
+        let currentIdx = 0;
+        let score = 0;
+        let guestAvatar = avatars[0];
+        let isMuted = true;
+        const audio = new Audio("https://cdn.pixabay.com/audio/2022/05/27/audio_1808d304b3.mp3");
+        audio.loop = true;
+        audio.volume = 0.3;
+
+        const contentArea = document.getElementById('content-area');
+        const footerText = document.getElementById('footer-text');
+
+        // 初始化
+        function init() {
+            lucide.createIcons();
+            renderStart();
+            renderEmojiList();
+        }
+
+        function renderEmojiList() {
+            const list = document.getElementById('emoji-list');
+            avatars.forEach(av => {
+                const btn = document.createElement('button');
+                btn.className = "text-xl p-1 rounded-lg hover:bg-white/10 transition-colors";
+                btn.innerText = av;
+                btn.onclick = () => {
+                    guestAvatar = av;
+                    updateAvatarUI();
+                    document.getElementById('avatar-picker').classList.add('hidden');
+                };
+                list.appendChild(btn);
+            });
+        }
+
+        function updateAvatarUI() {
+            const display = document.getElementById('current-avatar');
+            if (guestAvatar.startsWith('data:image')) {
+                display.innerHTML = `<img src="${guestAvatar}" class="w-full h-full object-cover rounded-full">`;
+            } else {
+                display.innerHTML = guestAvatar;
+            }
+        }
+
+        // 開始畫面
+        function renderStart() {
+            contentArea.innerHTML = `
+                <div class="text-center py-8 my-auto animate-in fade-in slide-in-from-bottom-12 duration-1000">
+                    <div class="relative inline-block mb-8">
+                        <div class="absolute inset-0 bg-purple-500 blur-[40px] opacity-30 animate-pulse"></div
